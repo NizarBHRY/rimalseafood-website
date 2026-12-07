@@ -3,11 +3,14 @@ import { test, expect, type Page } from '@playwright/test';
 // The site's motion rules (src/motion/tokens.ts, /motion-principles):
 // 200 ms or less, transform and opacity only, nothing decorative.
 
-/** Every running CSS transition and animation, with its duration in ms. */
+/** Every running time-based CSS transition and animation, with its duration
+ *  in ms. Scroll-driven animations (the hero's waterline on phones) have no
+ *  duration: they follow the scroll position, not the clock. */
 const runningDurations = (page: Page) =>
   page.evaluate(() => {
     const out: { what: string; ms: number }[] = [];
     for (const a of document.getAnimations()) {
+      if (a.timeline && a.timeline !== document.timeline) continue;
       const t = a.effect?.getTiming();
       const ms = Number(t?.duration ?? 0);
       const el = (a.effect as KeyframeEffect | null)?.target as Element | null;
