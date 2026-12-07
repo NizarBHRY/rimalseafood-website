@@ -75,7 +75,7 @@ test.describe('mouse', () => {
     await expect.poll(() => alphaAt(page, 0.5, 0.5)).toBe(0);
   });
 
-  test('reduced motion: React is not loaded and the switch is instant', async ({ page }) => {
+  test('reduced motion: the island is not loaded and the switch is instant', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/', { waitUntil: 'networkidle' });
     await expect(page.locator('astro-island[ssr]')).toHaveCount(1); // never hydrated
@@ -90,7 +90,7 @@ test.describe('mouse', () => {
 test.describe('touch', () => {
   test.beforeEach(({ isMobile }) => test.skip(!isMobile, 'touch devices only'));
 
-  test('React is never downloaded', async ({ page }) => {
+  test('the island script is never downloaded', async ({ page }) => {
     const urls: string[] = [];
     page.on('request', (r) => urls.push(new URL(r.url()).pathname));
     await page.goto('/', { waitUntil: 'networkidle' });

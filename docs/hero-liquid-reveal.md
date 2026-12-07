@@ -82,19 +82,19 @@ Any new effect has to respect these rules or argue for an exception.
 
 | File | Role |
 |---|---|
-| `src/components/hero/LiquidReveal.tsx` | React component: markup, the switch, pointer handling, Framer Motion springs (`useSpring` for the trail's liquid lag, `animate` for the flood) |
+| `src/components/hero/LiquidReveal.tsx` | Preact component (like the site's other islands): markup, the switch, pointer handling. Motion uses Framer Motion's framework-free core: `springValue` for the trail's liquid lag, `animate` for the flood. |
 | `src/components/hero/liquid-mask.ts` | Canvas 2D engine: drops, evaporation, the rippled flood, a cover-fit photo |
 | `src/components/hero/liquid-reveal.css` | Arch frame, wavy waterline, scroll-driven animation, tag, switch |
 | `src/pages/index.astro` | Hero uses the island. CTAs are now **See the menu** · **Reserve · (347) 497-4002** · Order delivery. *Catch Your Plate* moves under the photo. |
-| `astro.config.mjs` | React integration also covers `src/components/hero/` |
-| `tests/liquid-reveal.spec.ts` | 11 tests: switch, keyboard, trail, flood, reduced motion, phone scroll, no-JS, React not loaded on phones, LCP attributes, CTA order |
+| `astro.config.mjs` | The Preact integration also covers `src/components/hero/`. The pattern starts with `**/` because Astro checks server-rendered components by absolute path. |
+| `tests/liquid-reveal.spec.ts` | 11 tests: switch, keyboard, trail, flood, reduced motion, phone scroll, no-JS, island script not loaded on phones, LCP attributes, CTA order |
 | `tests/motion.spec.ts` | The 450 ms duration check now skips scroll-driven animations, which follow the scroll rather than the clock |
 
 **Behavior by situation:**
 
 | Situation | What happens | JS for the effect |
 |---|---|---|
-| Mouse, motion allowed | Cursor leaves a liquid trail that reveals the dishes; drops spread and evaporate (0.7 s). The switch floods the frame from the cursor with the site's press spring. | ~80 KB gz, loaded after the page |
+| Mouse, motion allowed | Cursor leaves a liquid trail that reveals the dishes; drops spread and evaporate (0.7 s). The switch floods the frame from the cursor with the site's press spring. | ~39 KB gz, loaded after the page |
 | Phone or tablet, stacked layout | The waterline rises 1:1 with scrolling while the photo crosses the screen, and the tag swaps to "On your table" | **0** |
 | Reduced motion (any device) | Nothing moves; the switch swaps the photo instantly | 0 |
 | JavaScript off | The switch works (checkbox + CSS `:has()`) | 0 |
@@ -107,8 +107,8 @@ Any new effect has to respect these rules or argue for an exception.
 ## 4. Performance and fallbacks
 
 - **LCP is untouched.** The market-case photo is still server-rendered HTML with `fetchpriority="high"`, never hidden, and never waiting on a script. Locally the LCP is that photo on desktop (136 ms) and the H1 on phones (80 ms).
-- **Phones download no React.** `client:media="(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)"` hydrates only on mouse devices with motion allowed. A test asserts that phones never request the component or the React runtime.
-- **What desktop downloads:** React DOM 66 KB, React 3 KB, component + Framer Motion 10 KB (all gz). These are module scripts that load after parsing and don't block rendering. **Biggest remaining win:** port the component to Preact, the framework the site's other islands already use, which would bring it to about 15 KB. It's a mechanical change, should the "React" requirement be relaxed.
+- **Phones download no script for it.** `client:media="(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)"` hydrates only on mouse devices with motion allowed. A test asserts that phones never request the component or its renderer.
+- **What desktop downloads:** about 39 KB gz in all. Framer Motion's animation core is ~28 KB of that, and Preact (runtime, hooks, renderer) ~8 KB. These are module scripts that load after parsing and don't block rendering. The first version used React, which came to ~80 KB. **Remaining win:** replacing Framer Motion with a 20-line spring would bring it to about 10 KB.
 - **Page weight:** CSS +0.9 KB gz; HTML +2.9 KB gz, mostly the island's serialized props.
 - **Cooked photo:** `loading="lazy" fetchpriority="low"`, so it never competes with the LCP photo. On desktop it is fetched once the island hydrates.
 - **Canvas cost:**

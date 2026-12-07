@@ -1,4 +1,3 @@
-/** @jsxImportSource react */
 // Hero photo: "from the case to your table". The market-case photo (raw fish
 // on ice) sits over a photo of the same kitchen's cooked dishes, and liquid
 // uncovers one from the other. Same story, a different input on each device:
@@ -8,15 +7,19 @@
 //                   JavaScript, by keyboard, and with reduced motion (instant).
 //   Phones, touch   A waterline rises over the photo as you scroll past it.
 //                   CSS scroll-driven animation (transform only, on the
-//                   compositor); no JavaScript, React is never downloaded.
-//   Mouse, motion   This component hydrates (client:media in index.astro): the
-//                   cursor leaves a liquid trail that reveals the cooked dishes
-//                   and evaporates; the switch floods the frame from the cursor.
+//                   compositor); no JavaScript is downloaded for it.
+//   Mouse, motion   This Preact island hydrates (client:media in index.astro):
+//                   the cursor leaves a liquid trail that reveals the cooked
+//                   dishes and evaporates; the switch floods the frame.
+//
+// Preact, like the site's other islands. Motion comes from Framer Motion's
+// framework-free core (motionValue, springValue, animate), so no React ships.
 //
 // The market-case photo is the page's LCP image. It is server-rendered with
 // fetchpriority="high" and never waits on, or is hidden by, this script.
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
-import { animate, useMotionValue, useReducedMotion, useSpring } from 'framer-motion';
+import type { JSX } from 'preact';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { animate, motionValue, springValue } from 'framer-motion';
 import { DURATION, EASE_IN, SPRING } from '../../motion/tokens';
 import { LiquidMask } from './liquid-mask';
 import './liquid-reveal.css';
@@ -44,16 +47,32 @@ interface Props {
 }
 
 /** Devices that get the cursor trail. Keep in step with client:media in index.astro. */
-export const LIVE_MEDIA = '(hover: hover) and (pointer: fine)';
+export const LIVE_MEDIA = '(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)';
 
 /** The trail follows the cursor through a soft spring: liquid lags a little. */
 const TRAIL_SPRING = { stiffness: 220, damping: 26, mass: 0.6 } as const;
 
+type PointerEv = JSX.TargetedPointerEvent<HTMLDivElement>;
+
+/** Cursor position, the spring-smoothed point the trail follows, and the flood. */
+function useMotion() {
+  return useMemo(() => {
+    const px = motionValue(0);
+    const py = motionValue(0);
+    return {
+      px,
+      py,
+      sx: springValue(px, TRAIL_SPRING),
+      sy: springValue(py, TRAIL_SPRING),
+      // 0..1: how much of the frame the switch has flooded.
+      flood: motionValue(0),
+    };
+  }, []);
+}
+
 export default function LiquidReveal({ before, after, sizes, beforeTag, afterTag, switchLabel, note, link }: Props) {
-  const reduce = useReducedMotion();
-  const [fine, setFine] = useState(false);
+  const [live, setLive] = useState(false);
   const [on, setOn] = useState(false);
-  const live = fine && !reduce;
 
   const frame = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -63,24 +82,21 @@ export default function LiquidReveal({ before, after, sizes, beforeTag, afterTag
   const inside = useRef(false);
   const flooding = useRef(false);
   const wake = useRef<() => void>(() => {});
+  const { px, py, sx, sy, flood } = useMotion();
 
-  // Cursor position (px, py) and the spring-smoothed point the trail follows.
-  const px = useMotionValue(0);
-  const py = useMotionValue(0);
-  const sx = useSpring(px, TRAIL_SPRING);
-  const sy = useSpring(py, TRAIL_SPRING);
-  // 0..1: how much of the frame the switch has flooded.
-  const flood = useMotionValue(0);
-
-  // After hydration: which device is this, and was the switch flipped before
-  // the script arrived? (The checkbox is uncontrolled, so the DOM is the truth.)
+  // After hydration: is this a mouse device with motion allowed (it can change,
+  // e.g. the reduced-motion setting), and was the switch flipped before the
+  // script arrived? (The checkbox is uncontrolled, so the DOM is the truth.)
   useEffect(() => {
     const mq = matchMedia(LIVE_MEDIA);
-    const sync = () => setFine(mq.matches);
+    const sync = () => setLive(mq.matches);
     sync();
     mq.addEventListener('change', sync);
     if (input.current?.checked) setOn(true);
-    return () => mq.removeEventListener('change', sync);
+    return () => {
+      mq.removeEventListener('change', sync);
+      [px, py, sx, sy, flood].forEach((v) => v.destroy());
+    };
   }, []);
 
   // The render loop. It runs only while something changes (a drop evaporating,
@@ -125,7 +141,7 @@ export default function LiquidReveal({ before, after, sizes, beforeTag, afterTag
       engine.current = null;
       wake.current = () => {};
     };
-  }, [live, sx, sy, flood]);
+  }, [live]);
 
   // The switch: flood the frame from the cursor (or the centre) with the
   // site's press spring; recede with the exit curve.
@@ -147,13 +163,13 @@ export default function LiquidReveal({ before, after, sizes, beforeTag, afterTag
       wake.current();
     });
     return () => controls.stop();
-  }, [on, live, flood]);
+  }, [on, live]);
 
-  const local = (e: PointerEvent) => {
+  const local = (e: PointerEv) => {
     const r = frame.current!.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
-  const enter = (e: PointerEvent) => {
+  const enter = (e: PointerEv) => {
     if (e.pointerType === 'touch') return;
     const p = local(e);
     // Start the trail where the cursor came in, not where it last left.
@@ -164,7 +180,7 @@ export default function LiquidReveal({ before, after, sizes, beforeTag, afterTag
     inside.current = true;
     wake.current();
   };
-  const move = (e: PointerEvent) => {
+  const move = (e: PointerEv) => {
     if (!inside.current) return enter(e);
     const p = local(e);
     px.set(p.x);
@@ -179,55 +195,55 @@ export default function LiquidReveal({ before, after, sizes, beforeTag, afterTag
   };
 
   return (
-    <figure className="reveal" data-live={live ? '' : undefined}>
+    <figure class="reveal" data-live={live ? '' : undefined}>
       <div
-        className="reveal-frame"
+        class="reveal-frame"
         ref={frame}
         onPointerEnter={live ? enter : undefined}
         onPointerMove={live ? move : undefined}
         onPointerLeave={live ? leave : undefined}
       >
         <img
-          className="reveal-before"
+          class="reveal-before"
           src={before.src}
-          srcSet={before.srcSet}
+          srcset={before.srcSet}
           sizes={sizes}
           width={before.width}
           height={before.height}
           alt={before.alt}
-          fetchPriority="high"
+          fetchpriority="high"
           decoding="async"
         />
-        <div className="reveal-water">
+        <div class="reveal-water">
           <img
             ref={afterImg}
             src={after.src}
-            srcSet={after.srcSet}
+            srcset={after.srcSet}
             sizes={sizes}
             width={after.width}
             height={after.height}
             alt={after.alt}
             loading="lazy"
-            fetchPriority="low"
+            fetchpriority="low"
             decoding="async"
           />
         </div>
-        {live && <canvas ref={canvas} className="reveal-canvas" aria-hidden="true" />}
-        <p className="reveal-tag" aria-hidden="true">
-          <span className="reveal-tag-before">{beforeTag}</span>
-          <span className="reveal-tag-after">{afterTag}</span>
+        {live && <canvas ref={canvas} class="reveal-canvas" aria-hidden="true" />}
+        <p class="reveal-tag" aria-hidden="true">
+          <span class="reveal-tag-before">{beforeTag}</span>
+          <span class="reveal-tag-after">{afterTag}</span>
         </p>
       </div>
-      <figcaption className="reveal-caption">
-        <label className="reveal-switch">
+      <figcaption class="reveal-caption">
+        <label class="reveal-switch">
           <input ref={input} type="checkbox" role="switch" onChange={(e) => setOn(e.currentTarget.checked)} />
-          <span className="reveal-switch-track" aria-hidden="true" />
+          <span class="reveal-switch-track" aria-hidden="true" />
           {switchLabel}
         </label>
-        <p className="reveal-note">
+        <p class="reveal-note">
           {note} <a href={link.href}>{link.label}</a>
-          <span className="reveal-hint reveal-hint--scroll"> Or scroll on, and watch it cook.</span>
-          {live && <span className="reveal-hint"> Or run your cursor over the fish.</span>}
+          <span class="reveal-hint reveal-hint--scroll"> Or scroll on, and watch it cook.</span>
+          {live && <span class="reveal-hint"> Or run your cursor over the fish.</span>}
         </p>
       </figcaption>
     </figure>
