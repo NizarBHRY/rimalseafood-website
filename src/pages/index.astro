@@ -10,9 +10,19 @@ import OurStory from '../components/OurStory.astro';
 import Gallery from '../components/Gallery.astro';
 import { business, hoursText, addressLine } from '../config/business';
 import { photoUrl } from '../data/menu';
+import LiquidReveal from '../components/hero/LiquidReveal';
 
-// Hero: Rimal's market case (public/photos/).
-const HERO_PHOTO = 'market-case';
+// Hero: Rimal's market case (public/photos/), and under it, liquid reveals the
+// same kitchen's cooked dishes (src/components/hero/LiquidReveal.tsx).
+const photo = (id: string, alt: string, width: number, height: number) => ({
+  src: photoUrl(id, 800),
+  srcSet: [480, 800, 1200].map((w) => `${photoUrl(id, w)} ${w}w`).join(', '),
+  alt,
+  width,
+  height,
+});
+const HERO_BEFORE = photo('market-case', 'Red snapper and branzino on ice in the Rimal market case', 973, 1288);
+const HERO_AFTER = photo('table-spread-tall', 'Rimal dishes on a table: a whole baked fish, grilled shrimp, seafood soups, tajeen and wraps', 1200, 1536);
 ---
 <Base
   title="Rimal Seafood | Lebanese & Egyptian Restaurant in Brooklyn"
@@ -27,23 +37,25 @@ const HERO_PHOTO = 'market-case';
       <h1>Lebanese &amp; Egyptian seafood, cooked to order in Bay Ridge.</h1>
       <p class="lede">Pick your fish from the market case, choose how it's cooked, and we'll bring it to your table. {business.reservations}</p>
       <div class="btn-row" data-hero-fade>
-        <a class="btn" href="/market">Catch Your Plate</a>
-        <a class="btn btn--ghost" href="/menu">See the menu</a>
+        <a class="btn" href="/menu">See the menu</a>
+        <a class="btn btn--ghost" href={`tel:${business.phone.tel}`}>Reserve · {business.phone.display}</a>
         <button class="btn btn--ghost" type="button" popovertarget="order-sheet">Order delivery</button>
       </div>
     </div>
-    <figure class="hero-media">
-      <img
-        src={photoUrl(HERO_PHOTO, 900)}
-        srcset={[600, 900, 1200, 1600].map((w) => `${photoUrl(HERO_PHOTO, w)} ${w}w`).join(', ')}
-        sizes="(min-width: 64rem) 42vw, 100vw"
-        width="900"
-        height="1100"
-        alt="Red snapper and branzino on ice in the Rimal market case"
-        fetchpriority="high"
-        decoding="async"
-      />
-    </figure>
+    <!-- A Preact island that hydrates only on mouse devices with motion
+         allowed (keep in step with LIVE_MEDIA in LiquidReveal.tsx). Elsewhere
+         it stays server-rendered HTML + CSS, and no script is downloaded. -->
+    <LiquidReveal
+      client:media="(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)"
+      before={HERO_BEFORE}
+      after={HERO_AFTER}
+      sizes="(min-width: 64rem) 42vw, 100vw"
+      beforeTag="In the case"
+      afterTag="On your table"
+      switchLabel="Show it cooked"
+      note="Pick a fish from our market case; we cook it your way."
+      link={{ href: '/market', label: 'How Catch Your Plate works' }}
+    />
   </section>
 
   <TodaysCatch />
@@ -71,11 +83,7 @@ const HERO_PHOTO = 'market-case';
   .hero { display: grid; gap: var(--s6); align-items: center; padding-block: var(--s6) var(--s7); }
   .hero h1 { max-width: 18ch; margin-bottom: var(--s4); }
   .lede { font-size: var(--fs-lg); margin-bottom: var(--s5); }
-  /* Phones: a shorter arch, so the photo doesn't take a whole screen. */
-  .hero-media { overflow: hidden; border-radius: 12rem 12rem var(--radius) var(--radius); border: var(--hairline); aspect-ratio: 1 / 1; max-height: 60svh; }
-  @media (min-width: 40rem) { .hero-media { aspect-ratio: 4 / 5; max-height: 70svh; } }
   @media (min-width: 64rem) { .hero h1 { margin-bottom: var(--s5); } .lede { margin-bottom: var(--s6); } }
-  .hero-media img { width: 100%; height: 100%; object-fit: cover; }
   @media (min-width: 64rem) {
     .hero { grid-template-columns: 1.15fr 0.85fr; gap: var(--s8); padding-block: var(--s8); }
   }

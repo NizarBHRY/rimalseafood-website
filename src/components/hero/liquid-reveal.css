@@ -1,0 +1,189 @@
+/* Liquid reveal: the hero photo (src/components/hero/LiquidReveal.tsx).
+ *
+ * Layers inside the arch-shaped frame, bottom to top:
+ *   .reveal-before   market-case photo (LCP image)
+ *   .reveal-water    the cooked photo, behind a wavy waterline. Parked below
+ *                    the frame; it rises with the switch (all devices) or
+ *                    with scrolling (touch). Its photo counter-moves, so the
+ *                    photo stays put and only the waterline travels.
+ *   .reveal-canvas   the cursor's liquid trail (mouse devices, hydrated only)
+ *   .reveal-tag      "In the case" / "On your table"
+ * Movement is transform and opacity only; nothing animates under reduced motion. */
+
+.reveal {
+  --wave: 1.25rem;
+  display: grid;
+  gap: var(--s3);
+  margin: 0;
+}
+
+/* The arch: tall on wide screens, shorter on phones so it doesn't fill the screen. */
+.reveal-frame {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  aspect-ratio: 1 / 1;
+  max-height: 60svh;
+  border: var(--hairline);
+  border-radius: 12rem 12rem var(--radius) var(--radius);
+  background: var(--wet-sand);
+  view-timeline: --reveal block;
+}
+@media (min-width: 40rem) {
+  .reveal-frame { aspect-ratio: 4 / 5; max-height: 70svh; }
+}
+.reveal-frame img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ---------- The water (the cooked photo) ---------- */
+.reveal-water {
+  position: absolute;
+  inset: calc(-1 * var(--wave)) 0 0;
+  z-index: 1;
+  transform: translateY(100%);
+  /* A wave tile along the top edge, solid below it. */
+  --crest: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='20' preserveAspectRatio='none'%3E%3Cpath d='M0 10 Q40 0 80 10 T160 10 V20 H0Z'/%3E%3C/svg%3E");
+  -webkit-mask:
+    var(--crest) 0 0 / 10rem var(--wave) repeat-x,
+    linear-gradient(#000 0 0) 0 calc(var(--wave) - 1px) / 100% 100% no-repeat;
+  mask:
+    var(--crest) 0 0 / 10rem var(--wave) repeat-x,
+    linear-gradient(#000 0 0) 0 calc(var(--wave) - 1px) / 100% 100% no-repeat;
+}
+.reveal-frame .reveal-water img {
+  inset: var(--wave) 0 auto;
+  height: calc(100% - var(--wave));
+  /* Cancels the water's offset (its height is the photo's + one wave). */
+  transform: translateY(calc(-100% - var(--wave)));
+}
+
+/* Switch on (no script, touch, or reduced motion): the water fills the frame.
+   With the cursor trail running ([data-live]) the canvas does this instead. */
+.reveal:not([data-live]):has(.reveal-switch input:checked) :is(.reveal-water, .reveal-water img) {
+  transform: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reveal-water, .reveal-frame .reveal-water img { transition: transform var(--dur-exit) var(--ease-in); }
+  .reveal:has(.reveal-switch input:checked) :is(.reveal-water, .reveal-water img) { transition: transform var(--dur) var(--ease-out); }
+}
+
+/* Touch screens, stacked layout: the waterline rises while the photo crosses
+   the screen, tied 1:1 to the scroll. Browsers without scroll-driven
+   animations keep the switch only. */
+@media (prefers-reduced-motion: no-preference) and (hover: none) and (max-width: 63.99rem) {
+  @supports (animation-timeline: view()) {
+    /* One rule, keyframes chosen per layer. animation-timeline is set after
+       the longhands, and the shorthand is avoided: a minifier that folds it
+       into "animation: ... --reveal" makes the whole declaration invalid. */
+    .reveal:not([data-live]):not(:has(.reveal-switch input:checked)) :is(.reveal-water, .reveal-water img, .reveal-tag span) {
+      animation-name: var(--rise);
+      animation-duration: auto;
+      animation-timing-function: linear;
+      animation-fill-mode: both;
+      animation-timeline: var(--reveal-timeline, --reveal);
+      animation-range: contain 0% contain 100%;
+    }
+    .reveal-water { --rise: reveal-rise; }
+    .reveal-frame .reveal-water img { --rise: reveal-hold; }
+    .reveal-tag-before { --rise: reveal-tag-out; }
+    .reveal-tag-after { --rise: reveal-tag-in; }
+    .reveal-hint--scroll { display: inline; }
+  }
+}
+@keyframes reveal-rise { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes reveal-hold { from { transform: translateY(calc(-100% - var(--wave))); } to { transform: none; } }
+@keyframes reveal-tag-out { 0%, 45% { opacity: 1; } 55%, 100% { opacity: 0; } }
+@keyframes reveal-tag-in { 0%, 45% { opacity: 0; } 55%, 100% { opacity: 1; } }
+
+/* ---------- Cursor trail ---------- */
+.reveal-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* ---------- Tag on the photo ---------- */
+.reveal-tag {
+  position: absolute;
+  left: 50%;
+  bottom: var(--s4);
+  z-index: 3;
+  translate: -50% 0;
+  display: grid;
+  padding: var(--s1) var(--s3);
+  background: var(--ink);
+  color: var(--sand);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+.reveal-tag span { grid-area: 1 / 1; text-align: center; }
+.reveal-tag-after { opacity: 0; }
+.reveal:has(.reveal-switch input:checked) .reveal-tag-before { opacity: 0; }
+.reveal:has(.reveal-switch input:checked) .reveal-tag-after { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .reveal-tag span { transition: opacity var(--dur) var(--ease-out); }
+}
+
+/* ---------- Caption and switch ---------- */
+.reveal-caption { display: grid; gap: var(--s2); justify-items: start; }
+.reveal-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 44px;
+  padding: 0 var(--s4) 0 var(--s3);
+  border: 1px solid var(--brass);
+  border-radius: 999px;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+}
+/* The real checkbox covers the whole pill, border included: one 44 px
+   target with native semantics. */
+.reveal-switch input {
+  position: absolute;
+  inset: -1px;
+  width: calc(100% + 2px);
+  height: calc(100% + 2px);
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.reveal-switch:has(input:focus-visible) { outline: var(--focus-ring); outline-offset: 3px; }
+.reveal-switch-track {
+  position: relative;
+  flex: none;
+  width: 2.25rem;
+  height: 1.25rem;
+  border: 1px solid var(--brass);
+  border-radius: 999px;
+  background: var(--wet-sand);
+}
+.reveal-switch-track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: calc(1.25rem - 6px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.reveal-switch input:checked ~ .reveal-switch-track { background: var(--sea-glass); border-color: var(--sea-glass); }
+.reveal-switch input:checked ~ .reveal-switch-track::after { transform: translateX(1rem); background: var(--sand); }
+@media (prefers-reduced-motion: no-preference) {
+  .reveal-switch-track::after { transition: transform var(--dur) var(--ease-out); }
+}
+
+.reveal-note { font-size: var(--fs-sm); color: var(--muted); }
+.reveal-hint--scroll { display: none; }
